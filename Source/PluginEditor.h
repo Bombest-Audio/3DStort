@@ -1,7 +1,7 @@
 /*
   ==============================================================================
 
-	This file contains the basic framework code for a JUCE plugin editor.
+    PluginEditor.h - 3DStort saturation plugin editor
 
   ==============================================================================
 */
@@ -10,69 +10,49 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
-
-//==============================================================================
-/**
-*/
+#include "ParameterIDs.h"
 
 namespace webview_plugin
 {
-	class ThreeDVerbAudioProcessorEditor : public juce::AudioProcessorEditor,
-		private juce::Timer
-	{
-	public:
-		ThreeDVerbAudioProcessorEditor(ThreeDVerbAudioProcessor&, juce::UndoManager& um);
-		~ThreeDVerbAudioProcessorEditor() override;
 
-		//==============================================================================
-		//void paint(juce::Graphics&) override;
-		void resized() override;
+class ThreeDStortAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                        private juce::Timer
+{
+public:
+    ThreeDStortAudioProcessorEditor(ThreeDStortAudioProcessor&, juce::UndoManager& um);
+    ~ThreeDStortAudioProcessorEditor() override;
 
-		void timerCallback() override;
+    void resized() override;
+    void timerCallback() override;
+    bool keyPressed(const juce::KeyPress& k) override;
 
-		bool keyPressed(const juce::KeyPress& k) override;
+private:
+    std::optional<juce::WebBrowserComponent::Resource> getResource(const juce::String& url);
+    juce::String buildAnalysisJson();
+    void webUndoRedo(const juce::Array<juce::var>& args,
+                     juce::WebBrowserComponent::NativeFunctionCompletion completion);
 
-	private:
-		std::optional<juce::WebBrowserComponent::Resource> getResource(const juce::String& url);
-		
-		void webUndoRedo(const juce::Array<juce::var>& args,
-			juce::WebBrowserComponent::NativeFunctionCompletion completion);
-		// This reference is provided as a quick way for your editor to
-		// access the processor object that created it.
-		ThreeDVerbAudioProcessor& audioProcessor;
+    ThreeDStortAudioProcessor& audioProcessor;
+    juce::UndoManager& undoManager;
 
-		juce::UndoManager& undoManager;
+    juce::WebSliderRelay webDriveRelay{ id::DRIVE.getParamID() };
+    juce::WebSliderRelay webMixRelay{ id::MIX.getParamID() };
+    juce::WebSliderRelay webOutputGainRelay{ id::OUTPUT_GAIN.getParamID() };
+    juce::WebToggleButtonRelay webBypassRelay{ id::BYPASS.getParamID() };
+    juce::WebComboBoxRelay webTypeRelay{ id::TYPE.getParamID() };
 
-		// BEGIN WEB VIEW
-		juce::WebSliderRelay webGainRelay;
-		juce::WebToggleButtonRelay webBypassRelay;
-		juce::WebToggleButtonRelay webMonoRelay;
+    juce::WebBrowserComponent webView;
+    juce::WebBrowserComponent::Options getWebViewOptions();
 
-		juce::WebSliderRelay webRoomSizeRelay;
-		juce::WebSliderRelay webMixRelay; 
-		juce::WebSliderRelay webWidthRelay;
-		juce::WebSliderRelay webDampRelay;
-		juce::WebSliderRelay webFreezeRelay;
+    juce::WebSliderParameterAttachment webDriveAttachment;
+    juce::WebSliderParameterAttachment webMixAttachment;
+    juce::WebSliderParameterAttachment webOutputGainAttachment;
+    juce::WebToggleButtonParameterAttachment webBypassAttachment;
+    juce::WebComboBoxParameterAttachment webTypeAttachment;
 
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ThreeDStortAudioProcessorEditor)
+};
 
-		juce::WebBrowserComponent webView;
-		juce::WebBrowserComponent::Options getWebViewOptions();
+juce::File getResourceDirectory();
 
-		juce::WebSliderParameterAttachment webGainSliderAttachment;
-		juce::WebToggleButtonParameterAttachment webBypassToggleAttachment;
-		juce::WebToggleButtonParameterAttachment webMonoToggleAttachment;
-
-		juce::WebSliderParameterAttachment webRoomSizeSliderAttachment;
-		juce::WebSliderParameterAttachment webMixSliderAttachment;
-		juce::WebSliderParameterAttachment webWidthSliderAttachment;
-		juce::WebSliderParameterAttachment webDampSliderAttachment;
-		juce::WebSliderParameterAttachment webFreezeSliderAttachment;
-		
-		// END WEBVIEW
-
-		JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ThreeDVerbAudioProcessorEditor)
-	};
-
-	juce::File getResourceDirectory();
-	juce::File getDLLDirectory();
-}
+} // namespace webview_plugin

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<JUCERPROJECT id="zGG8QG" name="3DVerb" projectType="audioplug" useAppConfig="0"
+<JUCERPROJECT id="zGG8QG" name="3DStort" projectType="audioplug" useAppConfig="0"
               addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" companyName="SphericSound"
-              pluginVST3Category="Analyzer,Fx,Reverb">
-  <MAINGROUP id="f8Aloy" name="3DVerb">
+              pluginVST3Category="Analyzer,Fx,Distortion">
+  <MAINGROUP id="f8Aloy" name="3DStort">
     <GROUP id="{B9FA39C5-56FC-B014-B84C-E3712DC9644B}" name="Source">
       <FILE id="UHdaho" name="PluginProcessor.cpp" compile="1" resource="0"
             file="Source/PluginProcessor.cpp"/>
@@ -12,6 +12,12 @@
       <FILE id="UZ6n5J" name="PluginEditor.cpp" compile="1" resource="0"
             file="Source/PluginEditor.cpp"/>
       <FILE id="f2wZVY" name="PluginEditor.h" compile="0" resource="0" file="Source/PluginEditor.h"/>
+      <FILE id="SatEngH" name="SaturationEngine.h" compile="0" resource="0"
+            file="Source/SaturationEngine.h"/>
+      <FILE id="SatEngC" name="SaturationEngine.cpp" compile="1" resource="0"
+            file="Source/SaturationEngine.cpp"/>
+      <FILE id="AnFifo" name="AnalysisFifo.h" compile="0" resource="0"
+            file="Source/AnalysisFifo.h"/>
     </GROUP>
   </MAINGROUP>
   <MODULES>
@@ -33,10 +39,31 @@
   <JUCEOPTIONS JUCE_STRICT_REFCOUNTEDPOINTER="1" JUCE_VST3_CAN_REPLACE_VST2="0"
                JUCE_WEB_BROWSER="1" JUCE_USE_WIN_WEBVIEW2="1"/>
   <EXPORTFORMATS>
+    <XCODE_MAC targetFolder="Builds/MacOSX">
+      <CONFIGURATIONS>
+        <CONFIGURATION isDebug="1" name="Debug" targetName="3DStort"/>
+        <CONFIGURATION isDebug="0" name="Release" targetName="3DStort"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="juce_audio_basics" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_audio_devices" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_audio_formats" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_audio_plugin_client" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_audio_processors" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_audio_utils" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_core" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_data_structures" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_events" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_graphics" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_gui_basics" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_gui_extra" path="../../JUCE_Framework/modules"/>
+        <MODULEPATH id="juce_dsp" path="../../JUCE_Framework/modules"/>
+      </MODULEPATHS>
+    </XCODE_MAC>
     <VS2022 targetFolder="Builds/VisualStudio2022">
       <CONFIGURATIONS>
-        <CONFIGURATION isDebug="1" name="Debug" targetName="3DVerb"/>
-        <CONFIGURATION isDebug="0" name="Release" targetName="3DVerb"/>
+        <CONFIGURATION isDebug="1" name="Debug" targetName="3DStort"/>
+        <CONFIGURATION isDebug="0" name="Release" targetName="3DStort"/>
       </CONFIGURATIONS>
       <MODULEPATHS>
         <MODULEPATH id="juce_audio_basics" path="../../JUCE_Framework/modules"/>

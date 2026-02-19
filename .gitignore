@@ -1,5 +1,8 @@
 **/Builds
 **/Source/ui/node_modules/
+**/Source/ui/dist/
+**/.vite
 **/JuceLibraryCode
 !**/JuceLibraryCode/modules
 **/.vs
+releases/

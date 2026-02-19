@@ -1,7 +1,7 @@
 /*
   ==============================================================================
 
-    This file contains the basic framework code for a JUCE plugin processor.
+    PluginProcessor.cpp - 3DStort saturation plugin
 
   ==============================================================================
 */
@@ -10,319 +10,180 @@
 #include "PluginEditor.h"
 #include "ParameterIDs.h"
 
-//==============================================================================
 namespace webview_plugin
 {
-    namespace
+
+namespace
+{
+    auto createParameterLayout()
     {
-        auto createParameterLayout()
-        {
-            juce::AudioProcessorValueTreeState::ParameterLayout layout;
+        juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-            juce::NormalisableRange<float> standardLinearRange = { 0.f, 1.0f, 0.01f };
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            id::BYPASS, "Bypass", false, juce::AudioParameterBoolAttributes{}));
 
-            layout.add(std::make_unique<juce::AudioParameterBool>(
-                id::BYPASS, "bypass", false, juce::AudioParameterBoolAttributes{}));
+        juce::StringArray typeChoices = SaturationEngine::getTypeNames();
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            id::TYPE, "Type", typeChoices, 1));
 
-            layout.add(std::make_unique<juce::AudioParameterBool>(
-                id::MONO, "mono", false, juce::AudioParameterBoolAttributes{}));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            id::DRIVE, "Drive",
+            juce::NormalisableRange<float>(0.1f, 20.0f, 0.01f, 0.5f), 2.0f));
 
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                id::GAIN, "gain", standardLinearRange, 1.f));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            id::MIX, "Mix",
+            juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 1.0f));
 
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                id::SIZE, "size", standardLinearRange, 0.5f));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            id::OUTPUT_GAIN, "Output",
+            juce::NormalisableRange<float>(0.0f, 2.0f, 0.01f), 0.5f));
 
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                // range params =  (rangeStart, rangeEnd, intervalValue, skewFactor)
-                id::MIX, "mix", standardLinearRange, 0.75f));
-
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                id::WIDTH, "width", standardLinearRange, 0.75f));
-
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                // range params =  (rangeStart, rangeEnd, intervalValue, skewFactor)
-                id::DAMP, "damp", standardLinearRange, 0.5f));
-
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                id::FREEZE, "freeze",
-                standardLinearRange, 0.0f));
-
-            return layout;
-        }
-    }
-    ThreeDVerbAudioProcessor::ThreeDVerbAudioProcessor()
-#ifndef JucePlugin_PreferredChannelConfigurations
-        : AudioProcessor(BusesProperties()
-#if ! JucePlugin_IsMidiEffect
-#if ! JucePlugin_IsSynth
-            .withInput("Input", juce::AudioChannelSet::stereo(), true)
-#endif
-            .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-#endif
-        ),
-#endif
-        apvts{ *this, &undoManager, "APVTS", createParameterLayout() },
-        gain{ apvts.getRawParameterValue(id::GAIN.getParamID()) },
-        smoothedGain{ 1.0f },
-        // note: can review WebViewPluginDemo to find cleaner way to cast this
-        bypass{ *dynamic_cast<juce::AudioParameterBool*>(apvts.getParameter(id::BYPASS.getParamID())) },
-        mono {*dynamic_cast<juce::AudioParameterBool*>(apvts.getParameter(id::MONO.getParamID()))},
-        size{ dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::SIZE.getParamID())) },
-        mix{ dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::MIX.getParamID())) },
-        width{ dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::WIDTH.getParamID())) },
-        damp{dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::DAMP.getParamID()))},
-        freeze{ dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::FREEZE.getParamID())) }
-    {
-        apvts.addParameterListener(id::GAIN.getParamID(), this);
-    }
-
-    ThreeDVerbAudioProcessor::~ThreeDVerbAudioProcessor()
-    {
-    }
-
-    //==============================================================================
-    const juce::String ThreeDVerbAudioProcessor::getName() const
-    {
-        return JucePlugin_Name;
-    }
-
-    bool ThreeDVerbAudioProcessor::acceptsMidi() const
-    {
-        #if JucePlugin_WantsMidiInput
-            return true;
-        #else
-            return false;
-        #endif
-    }
-
-    bool ThreeDVerbAudioProcessor::producesMidi() const
-    {
-        #if JucePlugin_ProducesMidiOutput
-            return true;
-        #else
-            return false;
-        #endif
-    }
-
-    bool ThreeDVerbAudioProcessor::isMidiEffect() const
-    {
-        #if JucePlugin_IsMidiEffect
-            return true;
-        #else
-            return false;
-        #endif
-    }
-
-    double ThreeDVerbAudioProcessor::getTailLengthSeconds() const
-    {
-        return 0.0;
-    }
-
-    int ThreeDVerbAudioProcessor::getNumPrograms()
-    {
-        return 1;   // NB: some hosts don't cope very well if you tell them there are 0 programs,
-        // so this should be at least 1, even if you're not really implementing programs.
-    }
-
-    int ThreeDVerbAudioProcessor::getCurrentProgram()
-    {
-        return 0;
-    }
-
-    void ThreeDVerbAudioProcessor::setCurrentProgram(int index)
-    {
-    }
-
-    const juce::String ThreeDVerbAudioProcessor::getProgramName(int index)
-    {
-        return {};
-    }
-
-    void ThreeDVerbAudioProcessor::changeProgramName(int index, const juce::String& newName)
-    {
-    }
-
-    //==============================================================================
-    void ThreeDVerbAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
-    {
-        // Use this method as the place to do any pre-playback
-        // initialisation that you need..
-        juce::dsp::ProcessSpec spec{};
-
-        spec.sampleRate = sampleRate;
-        spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
-        spec.numChannels = static_cast<juce::uint32>(getTotalNumOutputChannels());
-
-        smoothedGain.reset(sampleRate, 0.001);
-       
-        envelopeFollower.prepare(spec);
-        setEnvFollowerParams(envelopeFollower);
-        envelopeFollowerOutputBuffer.setSize(getTotalNumOutputChannels(), samplesPerBlock);
-
-        reverb.prepare(spec);
-    }
-
-    void ThreeDVerbAudioProcessor::releaseResources()
-    {
-        // When playback stops, you can use this as an opportunity to free up any
-        // spare memory, etc.
-    }
-
-    #ifndef JucePlugin_PreferredChannelConfigurations
-    bool ThreeDVerbAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
-    {
-        juce::ignoreUnused(layouts);
-        // This is the place where you check if the layout is supported.
-        // In this template code we only support mono or stereo.
-        // Some plugin hosts, such as certain GarageBand versions, will only
-        // load plugins that support stereo bus layouts.
-        if (layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono()
-            || layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo())
-        {
-            return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
-        }
-
-        return false;
-
-    }
-    #endif
-
-    void ThreeDVerbAudioProcessor::setEnvFollowerParams(juce::dsp::BallisticsFilter<float> envFollower)
-    {  
-        envFollower.setAttackTime(200.f);
-        envFollower.setReleaseTime(200.f);
-        envFollower.setLevelCalculationType(
-            juce::dsp::BallisticsFilter<float>::LevelCalculationType::peak);
-    }
-
-    void ThreeDVerbAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
-    {
-        juce::ScopedNoDenormals noDenormals;
-        // clears empty output channels 
-        auto totalInputChannels = getTotalNumInputChannels();
-        for (auto i = totalInputChannels; i < getTotalNumOutputChannels(); ++i)
-        {
-            buffer.clear(i, 0, buffer.getNumSamples());
-        }
-
-        if (bypass.get()) { return; }
-
-        if (mono.get() && totalInputChannels >= 2)
-        {
-            sumLeftAndRightChannels(buffer);
-        }
-        
-        auto nextGainVal = smoothedGain.getNextValue();
-        buffer.applyGain(nextGainVal);
-
-        juce::dsp::AudioBlock<float> block{ buffer };
-        juce::dsp::AudioBlock<float> envOutBlock{ envelopeFollowerOutputBuffer };
-
-        juce::dsp::ProcessContextNonReplacing<float> envCtx{ block, envOutBlock };
-        envelopeFollower.process(envCtx);
-
-        updateReverb();
-        juce::dsp::ProcessContextReplacing<float> reverbCtx{block};
-        reverb.process(reverbCtx);
-
-        prepareForFFT(block);
-        
-        updateParams(envOutBlock);
-    }
-
-    void ThreeDVerbAudioProcessor::sumLeftAndRightChannels(juce::AudioBuffer<float>& buffer)
-    {
-        auto* monoInput = buffer.getReadPointer(0);
-        auto* leftOut = buffer.getWritePointer(0);
-        auto* rightOut = buffer.getWritePointer(1);
-
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-        {
-            leftOut[i] = monoInput[i];
-            rightOut[i] = monoInput[i];
-        }    
-    }
-
-    void ThreeDVerbAudioProcessor::updateReverb()
-    {
-        params.roomSize = size->get();
-        params.wetLevel = mix->get();
-        params.dryLevel = 1.0f - mix->get();
-        params.width = width->get();
-        params.damping = damp->get();
-        params.freezeMode = freeze->get();
-
-        reverb.setParameters(params);
-    }
-
-    void ThreeDVerbAudioProcessor::prepareForFFT(juce::dsp::AudioBlock<float> block)
-    {
-        for (auto i = 0; i < block.getNumSamples(); ++i)
-        {
-            // average L + R stereo samples into single sample
-            float monoSample = 0.5f * (block.getChannelPointer(0)[i] + block.getChannelPointer(1)[i]);
-            // push sample into an array so that a set block of samples 
-            // can be processed by FFT algorithm. FFT transforms time domain to frequency domain.
-            // Frequency data are gathered in "freq bins" that represent magnitudes
-            // of a given freq. over the duration of the block
-            fifo.push(monoSample);
-        }
-    }
-
-    void ThreeDVerbAudioProcessor::updateParams(juce::dsp::AudioBlock<float> envOutBlock)
-    {
-        outputLevelLeft.store(
-            juce::Decibels::gainToDecibels(envOutBlock.getSample(0u, static_cast<int>(envOutBlock.getNumSamples() - 1)))
-        );
-        isFrozen.store(params.freezeMode > 0.5f);
-        mixValue.store(params.wetLevel);
-        roomSizeValue.store(params.roomSize);
-        widthValue.store(params.width);
-        dampValue.store(params.damping);
-    }
-
-    //==============================================================================
-    bool ThreeDVerbAudioProcessor::hasEditor() const
-    {
-        return true; // (change this to false if you choose to not supply an editor)
-    }
-
-    juce::AudioProcessorEditor* ThreeDVerbAudioProcessor::createEditor()
-    {
-        return new ThreeDVerbAudioProcessorEditor(*this, undoManager);
-    }
-
-    //==============================================================================
-    void ThreeDVerbAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
-    {
-        // You should use this method to store your parameters in the memory block.
-        // You could do that either as raw data, or use the XML or ValueTree classes
-        // as intermediaries to make it easy to save and load complex data.
-        juce::MemoryOutputStream mos(destData, true);
-        apvts.state.writeToStream(mos);
-    }
-
-    void ThreeDVerbAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
-    {
-        // You should use this method to restore your parameters from this memory block,
-        // whose contents will have been created by the getStateInformation() call.
-        auto tree = juce::ValueTree::readFromData(data, sizeInBytes);
-        if (tree.isValid())
-        {
-            apvts.replaceState(tree);
-            updateReverb();
-        }
-    }
-
-    void ThreeDVerbAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)
-    {
-        smoothedGain.setTargetValue(newValue);
+        return layout;
     }
 }
-    //==============================================================================
-    // This creates new instances of the plugin..
-    juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+
+ThreeDStortAudioProcessor::ThreeDStortAudioProcessor()
+#ifndef JucePlugin_PreferredChannelConfigurations
+    : AudioProcessor(BusesProperties()
+          .withInput("Input", juce::AudioChannelSet::stereo(), true)
+          .withOutput("Output", juce::AudioChannelSet::stereo(), true))
+#endif
+    , apvts(*this, &undoManager, "APVTS", createParameterLayout())
+    , bypass(*dynamic_cast<juce::AudioParameterBool*>(apvts.getParameter(id::BYPASS.getParamID())))
+    , typeParam(dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter(id::TYPE.getParamID())))
+    , driveParam(dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::DRIVE.getParamID())))
+    , mixParam(dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::MIX.getParamID())))
+    , outputGainParam(dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(id::OUTPUT_GAIN.getParamID())))
+    , outputGainSmoothed(0.5f)
+{
+}
+
+ThreeDStortAudioProcessor::~ThreeDStortAudioProcessor()
+{
+}
+
+const juce::String ThreeDStortAudioProcessor::getName() const
+{
+    return JucePlugin_Name;
+}
+
+void ThreeDStortAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
+{
+    saturationEngine.prepare(sampleRate, samplesPerBlock);
+    outputGainSmoothed.reset(sampleRate, 0.01);
+}
+
+void ThreeDStortAudioProcessor::releaseResources()
+{
+}
+
+#ifndef JucePlugin_PreferredChannelConfigurations
+bool ThreeDStortAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
+    if (layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono()
+        || layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo())
     {
-        return new webview_plugin::ThreeDVerbAudioProcessor();
+        return layouts.getMainOutputChannelSet() == layouts.getMainInputChannelSet();
     }
+    return false;
+}
+#endif
+
+void ThreeDStortAudioProcessor::updateAtomicParams()
+{
+    saturationTypeIndex.store(typeParam ? typeParam->getIndex() : 0);
+    driveValue.store(driveParam ? driveParam->get() : 2.0f);
+    mixValue.store(mixParam ? mixParam->get() : 1.0f);
+    outputGainValue.store(outputGainParam ? outputGainParam->get() : 0.5f);
+}
+
+void ThreeDStortAudioProcessor::prepareAnalysis(juce::dsp::AudioBlock<float> preBlock,
+                                                juce::dsp::AudioBlock<float> postBlock)
+{
+    const int numSamples = static_cast<int>(juce::jmin(preBlock.getNumSamples(), postBlock.getNumSamples()));
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float pre = 0.5f * (preBlock.getChannelPointer(0)[i] + preBlock.getChannelPointer(1)[i]);
+        float post = 0.5f * (postBlock.getChannelPointer(0)[i] + postBlock.getChannelPointer(1)[i]);
+        analysisFifo.push(pre, post);
+    }
+}
+
+void ThreeDStortAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    juce::ScopedNoDenormals noDenormals;
+    juce::ignoreUnused(midiMessages);
+
+    const int totalInputChannels = getTotalNumInputChannels();
+    const int totalOutputChannels = getTotalNumOutputChannels();
+    const int numSamples = buffer.getNumSamples();
+
+    for (auto i = totalInputChannels; i < totalOutputChannels; ++i)
+        buffer.clear(i, 0, numSamples);
+
+    if (bypass.get())
+        return;
+
+    updateAtomicParams();
+
+    const auto type = SaturationEngine::typeFromIndex(saturationTypeIndex.load());
+    const float drive = driveValue.load();
+    const float mix = mixValue.load();
+
+    juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
+    dryBuffer.makeCopyOf(buffer);
+
+    juce::dsp::AudioBlock<float> block(buffer);
+    juce::dsp::AudioBlock<float> dryBlock(dryBuffer);
+
+    for (int ch = 0; ch < juce::jmin(static_cast<int>(block.getNumChannels()), 2); ++ch)
+    {
+        auto* ptr = block.getChannelPointer(ch);
+        auto* dryPtr = dryBlock.getChannelPointer(ch);
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            ptr[i] = saturationEngine.processSample(dryPtr[i], type, drive, mix);
+        }
+    }
+
+    prepareAnalysis(dryBlock, block);
+
+    outputGainSmoothed.setTargetValue(outputGainParam ? outputGainParam->get() : 0.5f);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float g = outputGainSmoothed.getNextValue();
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            buffer.getWritePointer(ch)[i] *= g;
+    }
+}
+
+bool ThreeDStortAudioProcessor::hasEditor() const
+{
+    return true;
+}
+
+juce::AudioProcessorEditor* ThreeDStortAudioProcessor::createEditor()
+{
+    return new ThreeDStortAudioProcessorEditor(*this, undoManager);
+}
+
+void ThreeDStortAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    juce::MemoryOutputStream mos(destData, true);
+    apvts.state.writeToStream(mos);
+}
+
+void ThreeDStortAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    auto tree = juce::ValueTree::readFromData(data, sizeInBytes);
+    if (tree.isValid())
+        apvts.replaceState(tree);
+}
+
+} // namespace webview_plugin
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new webview_plugin::ThreeDStortAudioProcessor();
+}
